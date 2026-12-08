@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { getBikeAvailability, AvailabilityResult } from "@/lib/availability";
 import { bookingSchema } from "@/lib/schemas";
-import { getTenantBySlug, getTenantSettings, getComputedSlots, getTenantRouteSlug } from "@/lib/tenants";
+import { getPublishedTenantBySlug, getTenantSettings, getComputedSlots, getTenantRouteSlug } from "@/lib/tenants";
 import { randomUUID } from "crypto";
 
 // ... imports
@@ -17,7 +17,7 @@ import { logEvent } from "@/lib/events";
 
 export async function getAvailabilityAction(slug: string, date: Date) {
     // ... (unchanged)
-    const tenant = await getTenantBySlug(slug);
+    const tenant = await getPublishedTenantBySlug(slug);
     if (!tenant) return { slots: [], availability: {} }; // Validation?
 
     const timezone = tenant.timezone || "Europe/Rome";
@@ -86,7 +86,7 @@ export async function submitBookingAction(_prevState: unknown, formData: FormDat
     }
 
     const data = validation.data;
-    const tenant = await getTenantBySlug(data.slug);
+    const tenant = await getPublishedTenantBySlug(data.slug);
     if (!tenant) return { error: "Tenant not found" };
 
     const timezone = tenant.timezone || "Europe/Rome";
@@ -117,8 +117,10 @@ export async function submitBookingAction(_prevState: unknown, formData: FormDat
 
             // 1. Check Availability for EACH item
             for (const item of bookingItems) {
-                const bikeType = await tx.bikeType.findUnique({ where: { id: item.bikeTypeId } });
-                if (!bikeType) throw new Error(`Invalid bike type: ${item.bikeTypeId}`);
+                const bikeType = await tx.bikeType.findUnique({
+                    where: { id: item.bikeTypeId, tenantSlug: tenant.slug },
+                });
+                if (!bikeType) throw new Error("Invalid bike type.");
 
                 // Calculate overlapping bookings count using BookingItem
                 const aggregateResult = await tx.bookingItem.aggregate({

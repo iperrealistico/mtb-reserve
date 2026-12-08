@@ -3,8 +3,11 @@ import Link from "next/link";
 import { Plus, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getTenantRouteSlug } from "@/lib/tenants";
+import { requireSuperAdminPage } from "./page-auth";
 
 export default async function SuperAdminDashboard() {
+    await requireSuperAdminPage();
+
     const tenants = await db.tenant.findMany({
         orderBy: { createdAt: 'desc' },
         include: {

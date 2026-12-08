@@ -1,17 +1,12 @@
-import { getSession } from "@/lib/auth";
-import { redirect } from "next/navigation";
 import SuperAdminNav from "./nav";
+import { requireSuperAdminPage } from "./page-auth";
 
 export default async function SuperAdminAuthenticatedLayout({
     children,
 }: {
     children: React.ReactNode;
 }) {
-    const session = await getSession();
-
-    if (!session.isLoggedIn || !session.isSuperAdmin) {
-        redirect("/admin/login");
-    }
+    await requireSuperAdminPage();
 
     return (
         <div className="min-h-screen bg-gray-50">

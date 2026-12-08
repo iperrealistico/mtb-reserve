@@ -1,10 +1,13 @@
 import { db } from "@/lib/db";
 import { LogLevel } from "@prisma/client";
 import { LogsTable } from "./logs-table";
+import { requireSuperAdminPage } from "../page-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function LogsPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
+    await requireSuperAdminPage();
+
     const params = await searchParams;
     const level = typeof params.level === 'string' ? params.level as LogLevel : undefined;
     const tenantId = typeof params.tenantId === 'string' ? params.tenantId : undefined;

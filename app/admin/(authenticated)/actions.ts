@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { generateSecureItalianPassword, hashPassword } from "@/lib/auth";
+import { ensureSuperAdmin, generateSecureItalianPassword, hashPassword } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sendEmail, sendTenantOnboardingEmail } from "@/lib/email";
@@ -27,6 +27,8 @@ function getEmailErrorMessage(error: unknown) {
 
 // --- Create ---
 export async function createTenantAction(_prevState: unknown, formData: FormData): Promise<ActionState> {
+    await ensureSuperAdmin();
+
     const name = formData.get("name") as string;
     const slug = formData.get("slug") as string;
     const contactEmail = formData.get("contactEmail") as string;
@@ -92,6 +94,8 @@ export async function createTenantAction(_prevState: unknown, formData: FormData
 
 // --- Update Content ---
 export async function updateTenantContentAction(_prevState: unknown, formData: FormData): Promise<ActionState> {
+    await ensureSuperAdmin();
+
     const slug = formData.get("slug") as string;
     const content = {
         bookingTitle: formData.get("bookingTitle") as string,
@@ -123,6 +127,8 @@ export async function updateTenantContentAction(_prevState: unknown, formData: F
 
 // --- Send Email ---
 export async function sendTenantEmailAction(_prevState: unknown, formData: FormData): Promise<ActionState> {
+    await ensureSuperAdmin();
+
     const slug = formData.get("slug") as string;
     const to = formData.get("to") as string;
     const subject = formData.get("subject") as string;
@@ -148,6 +154,8 @@ export async function sendTenantEmailAction(_prevState: unknown, formData: FormD
 
 // --- Update Details ---
 export async function updateTenantDetailsAction(_prevState: unknown, formData: FormData): Promise<ActionState> {
+    await ensureSuperAdmin();
+
     const slug = formData.get("slug") as string;
     const name = formData.get("name") as string;
     const registrationEmail = formData.get("registrationEmail") as string;
@@ -166,6 +174,8 @@ export async function updateTenantDetailsAction(_prevState: unknown, formData: F
 // --- Reset Password (Admin Force) ---
 // --- Reset Password (Admin Force) ---
 export async function resetTenantPasswordAdminAction(_prevState: unknown, formData: FormData): Promise<ActionState> {
+    await ensureSuperAdmin();
+
     const slug = formData.get("slug") as string;
 
     const tenant = await db.tenant.findUnique({
@@ -206,6 +216,8 @@ export async function resetTenantPasswordAdminAction(_prevState: unknown, formDa
 
 // --- Delete ---
 export async function deleteTenantAction(_prevState: unknown, formData: FormData): Promise<ActionState> {
+    await ensureSuperAdmin();
+
     const slug = formData.get("slug") as string;
     await db.tenant.delete({ where: { slug } });
     redirect("/admin");

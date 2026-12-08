@@ -2,8 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { saveAboutContent, triggerRebuild, AboutPageContent } from "@/lib/about-content";
+import { ensureSuperAdmin } from "@/lib/auth";
 
 export async function saveAboutPageAction(content: AboutPageContent): Promise<{ success: boolean; error?: string; rebuildTriggered?: boolean }> {
+    await ensureSuperAdmin();
+
     try {
         // Save content to database
         await saveAboutContent(content);

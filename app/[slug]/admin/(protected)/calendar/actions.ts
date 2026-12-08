@@ -1,13 +1,13 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { getTenantBySlug } from "@/lib/tenants";
 import { createZonedDate } from "@/lib/time";
-import { ensureAuthenticated, isAuthenticationError } from "@/lib/auth";
+import { ensureTenantAuthenticated, isAuthenticationError } from "@/lib/auth";
 
 export async function getDailyBookingsAction(slug: string, dateString: string) {
+    let tenantSlug: string;
     try {
-        await ensureAuthenticated(slug);
+        ({ tenantSlug } = await ensureTenantAuthenticated(slug));
     } catch (error) {
         if (isAuthenticationError(error)) {
             return { error: "AUTH_REQUIRED" as const };
@@ -18,7 +18,7 @@ export async function getDailyBookingsAction(slug: string, dateString: string) {
     // dateString implicitly from URL, e.g. "2024-06-01" or whatever Format day picker uses
     // If empty, use today.
 
-    const tenant = await getTenantBySlug(slug);
+    const tenant = await db.tenant.findUnique({ where: { slug: tenantSlug }, select: { timezone: true } });
     if (!tenant) return { error: "Tenant not found" };
 
     const timezone = tenant.timezone || "Europe/Rome";
@@ -47,7 +47,7 @@ export async function getDailyBookingsAction(slug: string, dateString: string) {
 
     const bookings = await db.booking.findMany({
         where: {
-            tenantSlug: tenant.slug,
+            tenantSlug,
             startTime: {
                 gte: startTime,
                 lte: endTime

@@ -1,7 +1,10 @@
 import { getAboutContent } from "@/lib/about-content";
 import AboutForm from "./about-form";
+import { requireSuperAdminPage } from "../page-auth";
 
 export default async function AboutPageAdmin() {
+    await requireSuperAdminPage();
+
     const content = await getAboutContent();
 
     return (

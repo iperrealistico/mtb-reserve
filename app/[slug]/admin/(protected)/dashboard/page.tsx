@@ -3,22 +3,18 @@ import { startOfDay, endOfDay, format } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 import { CalendarDays, Users, AlertCircle } from "lucide-react";
 import BookingList from "./booking-list";
-import { getTenantBySlug } from "@/lib/tenants";
+import { getAuthorizedTenantSlug } from "../authorization";
 
 export default async function DashboardPage({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = await params;
-    const tenant = await getTenantBySlug(slug);
-
-    if (!tenant) {
-        return null;
-    }
+    const tenantSlug = await getAuthorizedTenantSlug(slug);
 
     const today = new Date();
 
     // 1. Fetch Today's stats
     const todayBookings = await db.booking.findMany({
         where: {
-            tenantSlug: tenant.slug,
+            tenantSlug,
             startTime: {
                 gte: startOfDay(today),
                 lte: endOfDay(today),
@@ -30,7 +26,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ slug
 
     const pendingCount = await db.booking.count({
         where: {
-            tenantSlug: tenant.slug,
+            tenantSlug,
             status: 'PENDING_CONFIRM',
             endTime: { gte: today }
         }
@@ -38,7 +34,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ slug
 
     // 2. Fetch All Bookings for the List
     const allBookings = await db.booking.findMany({
-        where: { tenantSlug: tenant.slug },
+        where: { tenantSlug },
         include: { bikeType: true },
         orderBy: { startTime: 'desc' },
         take: 200 // Limit for performance

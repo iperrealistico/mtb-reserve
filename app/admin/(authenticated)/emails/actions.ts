@@ -6,6 +6,8 @@ import { resendOrganizerAccess } from "@/lib/signup";
 import { revalidatePath } from "next/cache";
 
 export async function saveEmailTemplateAction(id: string, subject: string, html: string, senderName?: string, senderEmail?: string) {
+    await ensureSuperAdmin();
+
     try {
         await db.emailTemplate.upsert({
             where: { id },
@@ -20,6 +22,8 @@ export async function saveEmailTemplateAction(id: string, subject: string, html:
 }
 
 export async function getEmailTemplatesAction() {
+    await ensureSuperAdmin();
+
     try {
         return await db.emailTemplate.findMany();
     } catch {

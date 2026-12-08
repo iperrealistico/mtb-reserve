@@ -53,13 +53,11 @@ export const DEFAULT_SLOTS: TenantSlot[] = [
 ];
 
 export const getTenantBySlug = cache(async (slug: string) => {
-    return db.tenant.findFirst({
-        where: {
-            OR: [
-                { slug },
-                { publicSlug: slug },
-            ],
-        },
+    const tenantSlug = await getTenantInternalSlug(slug);
+    if (!tenantSlug) return null;
+
+    return db.tenant.findUnique({
+        where: { slug: tenantSlug },
         include: { bikeTypes: true },
     });
 });
@@ -78,23 +76,35 @@ export const getPublishedTenantBySlug = cache(async (slug: string) => {
                 },
             ],
         },
-        include: { bikeTypes: true },
+        select: {
+            slug: true,
+            publicSlug: true,
+            name: true,
+            contactEmail: true,
+            contactPhone: true,
+            timezone: true,
+            settings: true,
+            bikeTypes: {
+                select: { id: true, name: true, description: true, costPerHour: true },
+            },
+        },
     });
 });
 
-export async function getTenantInternalSlug(slugOrPublicSlug: string) {
-    const tenant = await db.tenant.findFirst({
+export const getTenantInternalSlug = cache(async (slugOrPublicSlug: string) => {
+    const tenants = await db.tenant.findMany({
         where: {
             OR: [
                 { slug: slugOrPublicSlug },
                 { publicSlug: slugOrPublicSlug },
             ],
         },
-        select: { slug: true },
+        select: { slug: true, publicSlug: true },
     });
 
+    const tenant = tenants.find(({ publicSlug }) => publicSlug === slugOrPublicSlug) ?? tenants[0];
     return tenant?.slug ?? null;
-}
+});
 
 export function getTenantRouteSlug(tenant: Pick<Tenant, "slug" | "publicSlug">) {
     return tenant.publicSlug || tenant.slug;
@@ -128,7 +138,7 @@ export async function generateUniqueTenantPublicSlug(name: string, excludeSlug?:
     while (true) {
         const existing = await db.tenant.findFirst({
             where: {
-                publicSlug: candidate,
+                OR: [{ publicSlug: candidate }, { slug: candidate }],
                 ...(excludeSlug ? { NOT: { slug: excludeSlug } } : {}),
             },
             select: { slug: true },

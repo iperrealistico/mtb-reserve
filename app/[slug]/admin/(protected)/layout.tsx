@@ -1,7 +1,7 @@
-import { getSession } from "@/lib/auth";
-import { redirect, notFound } from "next/navigation";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
 import AdminNav from "./nav";
-import { getTenantBySlug } from "@/lib/tenants";
+import { getAuthorizedTenantSlug } from "./authorization";
 
 export default async function AdminProtectedLayout({
     children,
@@ -11,19 +11,10 @@ export default async function AdminProtectedLayout({
     params: Promise<{ slug: string }>;
 }) {
     const { slug } = await params;
-    const tenant = await getTenantBySlug(slug);
+    const tenantSlug = await getAuthorizedTenantSlug(slug);
+    const tenant = await db.tenant.findUnique({ where: { slug: tenantSlug }, select: { name: true } });
 
     if (!tenant) notFound();
-
-    // 1. Verify Session
-    const session = await getSession();
-    if (!session.isLoggedIn) {
-        redirect(`/${slug}/admin/login`);
-    }
-
-    if (!session.isSuperAdmin && session.tenantSlug !== tenant.slug) {
-        redirect(`/${slug}/admin/login`);
-    }
 
     return (
         <div className="min-h-screen bg-gray-50">

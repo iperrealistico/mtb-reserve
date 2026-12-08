@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import bcrypt from "bcrypt";
 
 import { db } from "@/lib/db";
+import { getTenantInternalSlug } from "@/lib/tenants";
 
 // --- Session Configuration ---
 
@@ -14,25 +15,27 @@ export interface SessionData {
     tokenVersion?: number;
 }
 
-const AUTH_ERROR_MESSAGES = new Set([
-    "Unauthorized: Please log in.",
-    "Session invalid. Please log in again.",
-    "Forbidden: You do not have access to this tenant.",
-    "Unauthorized",
-]);
+class AuthenticationError extends Error {}
 
-export const sessionOptions: SessionOptions = {
-    password: process.env.SESSION_SECRET || "complex_password_at_least_32_characters_long",
-    cookieName: "mtbr_session",
-    cookieOptions: {
-        secure: process.env.NODE_ENV === "production",
-    },
-};
+function getSessionOptions(): SessionOptions {
+    const secret = process.env.SESSION_SECRET;
+    if (!secret || secret.trim().length < 32) {
+        throw new Error("SESSION_SECRET must contain at least 32 characters.");
+    }
+
+    return {
+        password: secret,
+        cookieName: "mtbr_session",
+        cookieOptions: {
+            secure: process.env.NODE_ENV === "production",
+        },
+    };
+}
 
 export async function getSession() {
+    const options = getSessionOptions();
     const cookieStore = await cookies();
-    const session = await getIronSession<SessionData>(cookieStore, sessionOptions);
-    return session;
+    return getIronSession<SessionData>(cookieStore, options);
 }
 
 // --- Password Management ---
@@ -65,64 +68,13 @@ export function generateSecureItalianPassword(): string {
     return `${w1}-${w2}-${w3}-${num}`;
 }
 
-export async function ensureAuthenticated(slug?: string) {
-    const session = await getSession();
-    if (!session.isLoggedIn) {
-        throw new Error("Unauthorized: Please log in.");
-    }
-
-    // Session Invalidation Check
-    if (session.isSuperAdmin && session.superAdminId) {
-        const admin = await db.superAdmin.findUnique({
-            where: { id: session.superAdminId },
-            select: { tokenVersion: true }
-        });
-
-        // If admin is deleted or version mismatch
-        if (!admin || (admin.tokenVersion !== (session.tokenVersion || 0))) {
-            session.destroy();
-            throw new Error("Session invalid. Please log in again.");
-        }
-    } else if (session.tenantSlug) {
-        const tenant = await db.tenant.findUnique({
-            where: { slug: session.tenantSlug },
-            select: { tokenVersion: true }
-        });
-
-        if (!tenant || (tenant.tokenVersion !== (session.tokenVersion || 0))) {
-            session.destroy();
-            throw new Error("Session invalid. Please log in again.");
-        }
-    }
-
-    if (slug && !session.isSuperAdmin) {
-        const targetTenant = await db.tenant.findFirst({
-            where: {
-                OR: [
-                    { slug },
-                    { publicSlug: slug },
-                ],
-            },
-            select: { slug: true },
-        });
-
-        if (!targetTenant || session.tenantSlug !== targetTenant.slug) {
-            throw new Error("Forbidden: You do not have access to this tenant.");
-        }
-    }
-
-    return session;
-}
-
 export function isAuthenticationError(error: unknown): error is Error {
-    return error instanceof Error && AUTH_ERROR_MESSAGES.has(error.message);
+    return error instanceof AuthenticationError;
 }
 
-export async function ensureSuperAdmin() {
-    const session = await getSession();
-
-    if (!session.isLoggedIn || !session.isSuperAdmin || !session.superAdminId) {
-        throw new Error("Unauthorized");
+async function validateSuperAdmin(session: SessionData) {
+    if (session.isLoggedIn !== true || session.isSuperAdmin !== true || !session.superAdminId) {
+        throw new AuthenticationError("Unauthorized");
     }
 
     const admin = await db.superAdmin.findUnique({
@@ -130,10 +82,43 @@ export async function ensureSuperAdmin() {
         select: { tokenVersion: true },
     });
 
-    if (!admin || admin.tokenVersion !== (session.tokenVersion || 0)) {
-        session.destroy();
-        throw new Error("Session invalid. Please log in again.");
+    if (!admin || admin.tokenVersion !== session.tokenVersion) {
+        throw new AuthenticationError("Session invalid. Please log in again.");
+    }
+}
+
+export async function ensureSuperAdmin() {
+    const session = await getSession();
+    await validateSuperAdmin(session);
+    return session;
+}
+
+export async function ensureTenantAuthenticated(slug: string) {
+    const session = await getSession();
+    if (session.isLoggedIn !== true || typeof slug !== "string" || !slug) {
+        throw new AuthenticationError("Unauthorized: Please log in.");
     }
 
-    return session;
+    const tenantSlug = await getTenantInternalSlug(slug);
+    if (!tenantSlug) {
+        throw new AuthenticationError("Forbidden: You do not have access to this tenant.");
+    }
+
+    if (session.isSuperAdmin === true) {
+        await validateSuperAdmin(session);
+    } else {
+        if (session.tenantSlug !== tenantSlug) {
+            throw new AuthenticationError("Forbidden: You do not have access to this tenant.");
+        }
+
+        const tenant = await db.tenant.findUnique({
+            where: { slug: tenantSlug },
+            select: { tokenVersion: true },
+        });
+        if (!tenant || tenant.tokenVersion !== session.tokenVersion) {
+            throw new AuthenticationError("Session invalid. Please log in again.");
+        }
+    }
+
+    return { session, tenantSlug };
 }

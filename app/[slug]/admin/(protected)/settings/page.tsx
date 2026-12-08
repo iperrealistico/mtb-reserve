@@ -1,7 +1,9 @@
-import { getTenantBySlug, getTenantSettings } from "@/lib/tenants";
+import { getTenantSettings } from "@/lib/tenants";
+import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
 import SettingsForm from "./settings-form";
 import PasswordChangeForm from "./password-change-form";
+import { getAuthorizedTenantSlug } from "../authorization";
 
 export default async function SettingsPage({
     params,
@@ -11,7 +13,8 @@ export default async function SettingsPage({
     searchParams: Promise<{ tab?: string }>
 }) {
     const { slug } = await params;
-    const tenant = await getTenantBySlug(slug);
+    const tenantSlug = await getAuthorizedTenantSlug(slug);
+    const tenant = await db.tenant.findUnique({ where: { slug: tenantSlug } });
 
     if (!tenant) notFound();
 

@@ -5,17 +5,16 @@ import {
     TenantSettings,
     DEFAULT_SLOTS,
     BlockedDateRange,
-    getTenantBySlug,
     getTenantRouteSlug,
     slugifyTenantName,
 } from "@/lib/tenants";
 import { revalidatePath } from "next/cache";
-import { ensureAuthenticated, verifyPassword, hashPassword } from "@/lib/auth";
+import { ensureTenantAuthenticated, verifyPassword, hashPassword } from "@/lib/auth";
 import { logEvent } from "@/lib/events";
 
 export async function updateTenantSettingsAction(slug: string, formData: FormData) {
-    await ensureAuthenticated(slug);
-    const tenant = await getTenantBySlug(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
+    const tenant = await db.tenant.findUnique({ where: { slug: tenantSlug } });
 
     if (!tenant) {
         return { error: "Tenant not found" };
@@ -68,8 +67,7 @@ export async function updateTenantSettingsAction(slug: string, formData: FormDat
     }
 
     // Get existing settings to merge
-    const existingTenant = await db.tenant.findUnique({ where: { slug: tenant.slug } });
-    const existingSettings = (existingTenant?.settings as TenantSettings) || {};
+    const existingSettings = (tenant.settings as TenantSettings) || {};
 
     const normalizedPublicSlug = slugifyTenantName(requestedPublicSlug || tenant.publicSlug || tenant.slug);
 
@@ -79,7 +77,7 @@ export async function updateTenantSettingsAction(slug: string, formData: FormDat
 
     const conflictingTenant = await db.tenant.findFirst({
         where: {
-            publicSlug: normalizedPublicSlug,
+            OR: [{ publicSlug: normalizedPublicSlug }, { slug: normalizedPublicSlug }],
             NOT: { slug: tenant.slug },
         },
         select: { slug: true },
@@ -139,8 +137,8 @@ export async function updateTenantSettingsAction(slug: string, formData: FormDat
 }
 
 export async function publishTenantProfileAction(slug: string) {
-    await ensureAuthenticated(slug);
-    const tenant = await getTenantBySlug(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
+    const tenant = await db.tenant.findUnique({ where: { slug: tenantSlug } });
 
     if (!tenant) {
         return { error: "Tenant not found" };
@@ -194,7 +192,7 @@ export async function changePasswordAction(prevState: any, formData: FormData) {
     const currentPassword = formData.get("currentPassword") as string;
     const newPassword = formData.get("newPassword") as string;
 
-    const session = await ensureAuthenticated(slug);
+    const { session, tenantSlug } = await ensureTenantAuthenticated(slug);
 
     if (!currentPassword || !newPassword) {
         return { success: false, error: "Passwords are required" };
@@ -211,11 +209,8 @@ export async function changePasswordAction(prevState: any, formData: FormData) {
         return { success: false, error: "Password does not meet requirements" };
     }
 
-    const routeTenant = await getTenantBySlug(slug);
-    if (!routeTenant) return { success: false, error: "Tenant not found" };
-
     const tenant = await db.tenant.findUnique({
-        where: { slug: routeTenant.slug }
+        where: { slug: tenantSlug }
     });
 
     if (!tenant) return { success: false, error: "Tenant not found" };
@@ -225,9 +220,9 @@ export async function changePasswordAction(prevState: any, formData: FormData) {
     if (!isCorrect) {
         await logEvent({
             level: "WARN",
-            tenantId: routeTenant.slug,
+            tenantId: tenantSlug,
             actorType: "TENANT_ADMIN",
-            actorId: routeTenant.slug,
+            actorId: tenantSlug,
             eventType: "PASSWORD_CHANGE_FAILED",
             message: "Failed password change attempt: Incorrect current password"
         });
@@ -236,23 +231,26 @@ export async function changePasswordAction(prevState: any, formData: FormData) {
 
     // Update
     const newHash = await hashPassword(newPassword);
-    await db.tenant.update({
-        where: { slug: routeTenant.slug },
+    const updatedTenant = await db.tenant.update({
+        where: { slug: tenantSlug },
         data: {
             adminPasswordHash: newHash,
             tokenVersion: { increment: 1 } // Invalidate other sessions
-        }
+        },
+        select: { tokenVersion: true },
     });
 
     // Update current session to match new version
-    session.tokenVersion = (tenant.tokenVersion || 0) + 1;
-    await session.save();
+    if (!session.isSuperAdmin) {
+        session.tokenVersion = updatedTenant.tokenVersion;
+        await session.save();
+    }
 
     await logEvent({
         level: "INFO",
-        tenantId: routeTenant.slug,
+        tenantId: tenantSlug,
         actorType: "TENANT_ADMIN",
-        actorId: routeTenant.slug,
+        actorId: tenantSlug,
         eventType: "PASSWORD_CHANGED",
         message: "Tenant password updated successfully"
     });

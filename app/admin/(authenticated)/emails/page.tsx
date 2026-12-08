@@ -4,6 +4,7 @@ import Link from "next/link";
 import TemplateManager from "./template-manager";
 import { getEmailTemplatesAction, resendOrganizerAccessAction } from "./actions";
 import { getTenantRouteSlug } from "@/lib/tenants";
+import { requireSuperAdminPage } from "../page-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,8 @@ type EmailLogMetadata = {
 };
 
 export default async function EmailsPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
+    await requireSuperAdminPage();
+
     const params = await searchParams;
     const requestedTab = typeof params.tab === "string" ? params.tab : "logs";
     const activeTab = requestedTab === "applications" || requestedTab === "templates" ? requestedTab : "logs";

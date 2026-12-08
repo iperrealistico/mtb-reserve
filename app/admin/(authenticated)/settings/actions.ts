@@ -1,21 +1,11 @@
 "use server";
 
-import { getSession } from "@/lib/auth";
+import { ensureSuperAdmin, hashPassword, verifyPassword } from "@/lib/auth";
 import { getSiteSettings, saveSiteSettings } from "@/lib/site-settings";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import sharp from "sharp";
-
-async function ensureSuperAdmin() {
-    const session = await getSession();
-    if (!session.isLoggedIn || !session.isSuperAdmin) {
-        throw new Error("Unauthorized");
-    }
-    return session;
-}
-
 import { db } from "@/lib/db";
-import { hashPassword, verifyPassword } from "@/lib/auth";
 import { logEvent } from "@/lib/events";
 
 export async function changeSuperAdminPasswordAction(_prevState: unknown, formData: FormData) {

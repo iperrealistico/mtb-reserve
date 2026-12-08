@@ -71,6 +71,8 @@ export async function loginAction(prevState: any, formData: FormData) {
 
     // 4. Create Session
     const session = await getSession();
+    session.isSuperAdmin = undefined;
+    session.superAdminId = undefined;
     session.tenantSlug = tenant.slug;
     session.isLoggedIn = true;
     session.tokenVersion = tenant.tokenVersion;

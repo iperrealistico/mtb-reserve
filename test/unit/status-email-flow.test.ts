@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelBookingAction, updateBookingStatusAction } from '@/app/[slug]/admin/(protected)/dashboard/actions';
+import { cancelBookingAction, markAsPaidAction, updateBookingStatusAction } from '@/app/[slug]/admin/(protected)/dashboard/actions';
 import { db } from '@/lib/db';
-import { ensureAuthenticated } from '@/lib/auth';
+import { ensureTenantAuthenticated } from '@/lib/auth';
 import { sendBookingStatusChangeEmail } from '@/lib/email';
 
 vi.mock('@/lib/db', () => ({
@@ -13,7 +13,7 @@ vi.mock('@/lib/db', () => ({
 }));
 
 vi.mock('@/lib/auth', () => ({
-    ensureAuthenticated: vi.fn(),
+    ensureTenantAuthenticated: vi.fn(),
 }));
 
 vi.mock('@/lib/email', () => ({
@@ -27,7 +27,10 @@ vi.mock('next/cache', () => ({
 describe('booking status email notifications', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(ensureAuthenticated).mockResolvedValue({} as never);
+        vi.mocked(ensureTenantAuthenticated).mockResolvedValue({
+            tenantSlug: 'trail-hub',
+            session: {} as never,
+        });
         vi.mocked(db.booking.update).mockResolvedValue({
             id: 'booking-1',
             customerEmail: 'alice@example.com',
@@ -41,11 +44,15 @@ describe('booking status email notifications', () => {
     it('sends a cancellation email when the tenant requests notification', async () => {
         const formData = new FormData();
         formData.append('bookingId', 'booking-1');
-        formData.append('slug', 'trail-hub');
+        formData.append('slug', 'public-trail-hub');
         formData.append('notifyUser', 'true');
 
         await cancelBookingAction(formData);
 
+        expect(db.booking.update).toHaveBeenCalledWith({
+            where: { id: 'booking-1', tenantSlug: 'trail-hub' },
+            data: { status: 'CANCELLED' },
+        });
         expect(sendBookingStatusChangeEmail).toHaveBeenCalledWith(
             expect.objectContaining({ id: 'booking-1' }),
             'CANCELLED',
@@ -53,11 +60,24 @@ describe('booking status email notifications', () => {
     });
 
     it('sends a no-show email when notifyUser is true', async () => {
-        await updateBookingStatusAction('booking-1', 'trail-hub', 'NO_SHOW', true);
+        await updateBookingStatusAction('booking-1', 'public-trail-hub', 'NO_SHOW', true);
 
+        expect(db.booking.update).toHaveBeenCalledWith({
+            where: { id: 'booking-1', tenantSlug: 'trail-hub' },
+            data: { status: 'NO_SHOW' },
+        });
         expect(sendBookingStatusChangeEmail).toHaveBeenCalledWith(
             expect.objectContaining({ id: 'booking-1' }),
             'NO_SHOW',
         );
+    });
+
+    it('scopes payment updates to the authorized internal tenant', async () => {
+        await markAsPaidAction('booking-1', 'public-trail-hub', 42);
+
+        expect(db.booking.update).toHaveBeenCalledWith({
+            where: { id: 'booking-1', tenantSlug: 'trail-hub' },
+            data: { status: 'PAID', paidAmount: 42 },
+        });
     });
 });

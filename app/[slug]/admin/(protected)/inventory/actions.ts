@@ -2,24 +2,20 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { ensureAuthenticated } from "@/lib/auth";
-import { getTenantBySlug } from "@/lib/tenants";
+import { ensureTenantAuthenticated } from "@/lib/auth";
 
 export async function createBikeTypeAction(formData: FormData) {
     const slug = formData.get("slug") as string;
-    await ensureAuthenticated(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
 
     const name = formData.get("name") as string;
     const totalStock = Number(formData.get("totalStock"));
 
-    if (!slug || !name) return { error: "Missing fields" };
-
-    const tenant = await getTenantBySlug(slug);
-    if (!tenant) return { error: "Tenant not found" };
+    if (!name) return { error: "Missing fields" };
 
     await db.bikeType.create({
         data: {
-            tenantSlug: tenant.slug,
+            tenantSlug,
             name,
             totalStock,
             brokenCount: 0,
@@ -33,14 +29,14 @@ export async function createBikeTypeAction(formData: FormData) {
 
 export async function updateBikeTypeAction(formData: FormData) {
     const slug = formData.get("slug") as string;
-    await ensureAuthenticated(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
 
     const id = formData.get("id") as string;
     const totalStock = Number(formData.get("totalStock"));
     const brokenCount = Number(formData.get("brokenCount"));
 
     await db.bikeType.update({
-        where: { id },
+        where: { id, tenantSlug },
         data: {
             totalStock,
             brokenCount,
@@ -54,13 +50,13 @@ export async function updateBikeTypeAction(formData: FormData) {
 }
 export async function deleteBikeTypeAction(formData: FormData) {
     const slug = formData.get("slug") as string;
-    await ensureAuthenticated(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
 
     const id = formData.get("id") as string;
     if (!id) return { error: "Missing ID" };
 
     await db.bikeType.delete({
-        where: { id }
+        where: { id, tenantSlug }
     });
 
     revalidatePath(`/${slug}/admin/inventory`);

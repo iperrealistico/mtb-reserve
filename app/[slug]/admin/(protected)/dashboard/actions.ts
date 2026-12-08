@@ -2,19 +2,19 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { ensureAuthenticated } from "@/lib/auth";
+import { ensureTenantAuthenticated } from "@/lib/auth";
 
 export async function cancelBookingAction(formData: FormData) {
     const bookingId = formData.get("bookingId") as string;
     const slug = formData.get("slug") as string;
 
-    await ensureAuthenticated(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
 
-    if (!bookingId || !slug) return;
+    if (!bookingId) return;
     const notifyUser = formData.get("notifyUser") === "true";
 
     const booking = await db.booking.update({
-        where: { id: bookingId },
+        where: { id: bookingId, tenantSlug },
         data: { status: "CANCELLED" }
     });
 
@@ -29,10 +29,10 @@ export async function cancelBookingAction(formData: FormData) {
 }
 
 export async function updateBookingStatusAction(bookingId: string, slug: string, status: string, notifyUser: boolean = false) {
-    await ensureAuthenticated(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
 
     const booking = await db.booking.update({
-        where: { id: bookingId },
+        where: { id: bookingId, tenantSlug },
         data: { status: status as any }
     });
 
@@ -45,10 +45,10 @@ export async function updateBookingStatusAction(bookingId: string, slug: string,
 }
 
 export async function markAsPaidAction(bookingId: string, slug: string, amount: number) {
-    await ensureAuthenticated(slug);
+    const { tenantSlug } = await ensureTenantAuthenticated(slug);
 
     await db.booking.update({
-        where: { id: bookingId },
+        where: { id: bookingId, tenantSlug },
         data: {
             status: "PAID",
             paidAmount: amount

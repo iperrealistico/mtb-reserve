@@ -6,18 +6,14 @@ import { createBikeTypeAction, updateBikeTypeAction, deleteBikeTypeAction } from
 import { Save } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import DeleteBikeForm from "./delete-bike-form";
-import { getTenantBySlug } from "@/lib/tenants";
+import { getAuthorizedTenantSlug } from "../authorization";
 
 export default async function InventoryPage({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = await params;
-    const tenant = await getTenantBySlug(slug);
-
-    if (!tenant) {
-        return null;
-    }
+    const tenantSlug = await getAuthorizedTenantSlug(slug);
 
     const bikeTypes = await db.bikeType.findMany({
-        where: { tenantSlug: tenant.slug },
+        where: { tenantSlug },
         orderBy: { name: 'asc' }
     });
 

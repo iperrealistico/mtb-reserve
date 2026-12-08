@@ -1,7 +1,10 @@
 import { getSiteSettings } from "@/lib/site-settings";
 import SiteSettingsForm from "./settings-form";
+import { requireSuperAdminPage } from "../page-auth";
 
 export default async function SiteSettingsPage() {
+    await requireSuperAdminPage();
+
     const settings = await getSiteSettings();
 
     return (

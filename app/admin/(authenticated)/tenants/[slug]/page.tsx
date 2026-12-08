@@ -8,8 +8,11 @@ import { deleteTenantAction } from "../../actions";
 import { ExternalLink, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getTenantRouteSlug } from "@/lib/tenants";
+import { requireSuperAdminPage } from "../../page-auth";
 
 export default async function TenantDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+    await requireSuperAdminPage();
+
     const { slug } = await params;
 
     const tenant = await db.tenant.findUnique({

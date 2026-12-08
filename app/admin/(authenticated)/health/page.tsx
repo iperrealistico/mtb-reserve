@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { requireSuperAdminPage } from "../page-auth";
 import {
     Activity, Database, HardDrive,
     Users, Calendar, Server,
@@ -48,6 +49,8 @@ async function getStats() {
 }
 
 export default async function HealthPage() {
+    await requireSuperAdminPage();
+
     const stats = await getStats();
 
     const techCards = [

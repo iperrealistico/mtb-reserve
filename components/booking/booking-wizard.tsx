@@ -7,7 +7,7 @@ import * as z from "zod";
 // Removed ReCAPTCHA import
 import { format } from "date-fns";
 import { Loader2, Info, CheckCircle } from "lucide-react";
-import { Tenant, BikeType } from "@prisma/client";
+import type { BikeType } from "@prisma/client";
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -46,10 +46,10 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export default function BookingWizard({
-    tenant,
+    bikeTypes,
     routeSlug,
 }: {
-    tenant: Tenant & { bikeTypes: BikeType[] };
+    bikeTypes: Pick<BikeType, "id" | "name" | "description" | "costPerHour">[];
     routeSlug: string;
 }) {
     // State
@@ -212,7 +212,7 @@ export default function BookingWizard({
 
     const getSelectedItemsTags = () => {
         return Object.entries(selectedItems).map(([id, qty]) => {
-            const bike = tenant.bikeTypes.find(b => b.id === id);
+            const bike = bikeTypes.find(b => b.id === id);
             return { name: bike?.name || "Unknown Bike", quantity: qty };
         });
     };
@@ -230,7 +230,7 @@ export default function BookingWizard({
 
         let total = 0;
         Object.entries(selectedItems).forEach(([bikeId, qty]) => {
-            const bike = tenant.bikeTypes.find(b => b.id === bikeId);
+            const bike = bikeTypes.find(b => b.id === bikeId);
             if (bike) {
                 total += (bike.costPerHour || 0) * duration * qty;
             }
@@ -259,7 +259,7 @@ export default function BookingWizard({
                 {/* Main Content Area */}
                 <div className="lg:col-span-8 space-y-8 min-h-[400px]">
 
-                    {tenant.bikeTypes.length === 0 && (
+                    {bikeTypes.length === 0 && (
                         <div className="bg-orange-50 border-l-4 border-orange-500 p-6 rounded-r-xl">
                             <h3 className="text-lg font-bold text-orange-800 mb-2">No Bikes Available</h3>
                             <p className="text-orange-700">
@@ -363,7 +363,7 @@ export default function BookingWizard({
                                     </div>
 
                                     <div className="flex flex-col gap-4">
-                                        {tenant.bikeTypes.map(bike => {
+                                        {bikeTypes.map(bike => {
                                             const stock = availability[selectedSlotId]?.[bike.id] || 0;
                                             const isSoldOut = stock <= 0;
                                             const quantity = selectedItems[bike.id] || 0;
